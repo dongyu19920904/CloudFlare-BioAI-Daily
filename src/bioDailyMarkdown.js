@@ -76,7 +76,12 @@ export function deduplicateBioDailyNews(markdown) {
             return true;
         });
         if (/TOP\s+\d+/i.test(heading) && kept.length) {
-            return heading.replace(/TOP\s+\d+/i, `TOP ${kept.length}`) + kept.map((item, index) => item.replace(/^###\s+\d+\.\s*/, `### ${index + 1}. `)).join('');
+            const ranked = kept.map((item, index) => {
+                // An existing rank may be inside the bold title as well as outside it.
+                const title = item.replace(/^###[ \t]+(?:\d{1,2}\.[ \t]+)?(\*\*)?\d{1,2}\.[ \t]+/, '### $1');
+                return title.replace(/^###[ \t]+/, `### ${index + 1}. `);
+            });
+            return heading.replace(/TOP\s+\d+/i, `TOP ${kept.length}`) + ranked.join('');
         }
         if (kept.length === items.length) return heading + kept.map(item => item.replace(/^###\s+\d+\.\s*/, '### ')).join('');
         if (!kept.length) return '';
@@ -134,8 +139,11 @@ export function assertBioDailyBodySources(markdown, sourceItems = []) {
     for (const [index, item] of items.entries()) {
         const urls = getReferencedSourceUrls(item);
         if (!urls.length || urls.some(url => !allowed.has(url))) {
-            const error = new Error('Daily body omitted a source or invented a source URL');
-            error.dailySourceDiagnostics = { item: index + 1, reason: urls.length ? 'unknown_source' : 'missing_source' };
+            // Scheduled alerts retain the message but omit dry-run diagnostics.
+            const reason = urls.length ? 'unknown_source' : 'missing_source';
+            const detail = urls.length ? 'cited an unselected source URL' : 'omitted a source';
+            const error = new Error(`Daily body ${detail} (item ${index + 1}, ${reason})`);
+            error.dailySourceDiagnostics = { item: index + 1, reason };
             throw error;
         }
     }

@@ -185,3 +185,30 @@ test('daily FAQ does not expand secondary news into legal or regulatory advice',
     assert.doesNotMatch(output, /相关问题|BLA/);
     assert.match(output, /无疗效证据/);
 });
+
+test('scheduled failures identify only the offending item and source reason', () => {
+    const first = '## **🔥 今日焦点 TOP 2**\n### 1. 正常\n[报道](https://example.org/study)\n### 2. 标题\n';
+    const inputs = ['Url: https://example.org/study'];
+    for (const [suffix, reason] of [
+        ['未附链接。', 'missing_source'],
+        ['![配图](https://example.org/study)', 'missing_source'],
+        ['[原文](https://example.org/private?param=hidden)', 'unknown_source'],
+        ['[报道](https://example.org/study)及[其他](https://example.org/elsewhere)', 'unknown_source'],
+    ]) {
+        assert.throws(() => assertBioDailyBodySources(first + suffix, inputs), error => {
+            assert.deepEqual(error.dailySourceDiagnostics, { item: 2, reason });
+            assert.ok(error.message.endsWith('(item 2, ' + reason + ')'));
+            assert.doesNotMatch(error.message, /http|hidden|标题|配图/);
+            return true;
+        });
+    }
+});
+
+test('post-deduplication ranks replace bold internal ranks without changing title numbers or links', () => {
+    const input = '## **🔥 今日焦点 TOP 3**\n### 1. **1. 标题**\n[甲](https://example.org/a)\n### 2. **2. 重复**\n[甲](https://example.org/a)\n### 3. **9. 3.5 个单位**\n[乙](https://example.org/b)\n';
+    const expected = '## **🔥 今日焦点 TOP 2**\n### 1. **标题**\n[甲](https://example.org/a)\n### 2. **3.5 个单位**\n[乙](https://example.org/b)\n';
+    assert.equal(deduplicateBioDailyNews(input), expected);
+    assert.equal(deduplicateBioDailyNews(expected), expected);
+    const year = '## **🔥 今日焦点 TOP 1**\n### 1. **2026. 年度简报**\n[甲](https://example.org/a)';
+    assert.equal(deduplicateBioDailyNews(year), year);
+});
