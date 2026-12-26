@@ -26,6 +26,51 @@ test('body source validation allows selection, but rejects missing or invented U
     assert.throws(() => assertBioDailyBodySources(body, ['https://example.org/study?a=12']), /source URL/);
 });
 
+test('daily citations accept the project’s angle-delimited Markdown destination, not a hidden extra URL', () => {
+    const heading = '## 今日焦点 TOP 1\n### 1. 工具\n';
+    const url = 'https://github.com/agnikitha/retfound-cvd-screening';
+    const selected = ['Url: ' + url];
+    const citation = '[代码](<' + url + '>)';
+    assert.doesNotThrow(() => assertBioDailyBodySources(heading + citation, selected));
+    const mixed = heading + '[代码](' + url + ') 及 ' + citation.replace('screening', 'screening-fork');
+    assert.throws(() => assertBioDailyBodySources(mixed, selected), /unknown_source/);
+    for (const invalid of ['!' + citation, citation.replace('[代码]', '[图片: 代码]'), citation.replace('>)', ')')]) {
+        assert.throws(() => assertBioDailyBodySources(heading + invalid, selected), /missing_source/);
+    }
+});
+
+test('daily source identity includes balanced URL parentheses, query and the end of a structured URL', () => {
+    const heading = '## 今日焦点 TOP 1\n### 1. 研究\n';
+    for (const path of ['study(12)34?version=2&part=A', 'study(12)', 'study(12).', 'study(group(12))']) {
+        const url = 'https://example.org/' + path;
+        const inputs = ['Papers Title: test\nUrl: ' + url + '\nPublished: today'];
+        const body = heading + '[报道](' + url + ' "数据来源")';
+        assert.doesNotThrow(() => assertBioDailyBodySources(body, inputs));
+        assert.throws(() => assertBioDailyBodySources(body.replace('12', '13'), inputs), /unknown_source/);
+        assert.throws(() => assertBioDailyBodySources(heading + '[报道](https://example.org/study)', inputs), /unknown_source/);
+        assert.throws(() => assertBioDailyBodySources(heading + '![配图](' + url + ')', inputs), /missing_source/);
+        assert.throws(() => assertBioDailyBodySources(heading + '[![配图](' + url + ')](' + url + ')', inputs), /missing_source/);
+        assert.throws(() => assertBioDailyBodySources(body + '[另文](' + url + 'x)', inputs), /unknown_source/);
+    }
+    const article = 'https://example.org/study(12)34?version=2';
+    const selected = ['Url: ' + article];
+    assert.throws(() => assertBioDailyBodySources(heading + '[报道](' + article + '0)', selected), /unknown_source/);
+});
+
+test('an exact structured source field does not confer source status on a shortened path', () => {
+    const text = '## 今日焦点 TOP 1\n### 1. 研究\n[报道](https://example.org/data)';
+    assert.throws(() => assertBioDailyBodySources(text, ['URL: https://example.org/data.']), /unknown_source/);
+    assert.doesNotThrow(() => assertBioDailyBodySources(text, ['See https://example.org/data. More details.']));
+});
+
+test('a scheduled media hint cannot turn an image URL into a cited article', () => {
+    const input = ['Url: https://example.org/data\n[图片: 研究配图 https://example.org/image.jpg]'];
+    const body = '## 今日焦点 TOP 1\n### 1. 研究\n[报道](https://example.org/data)';
+    assert.doesNotThrow(() => assertBioDailyBodySources(body + '\n![配图](https://example.org/image.jpg)', input));
+    assert.throws(() => assertBioDailyBodySources(body.replace('/data', '/image.jpg'), input), /unknown_source/);
+    assert.throws(() => assertBioDailyBodySources(body + '和[报道](<https://example.org/image.jpg>)', input), /unknown_source/);
+});
+
 test('summary parser accepts only three complete plain-text lines', () => {
     assert.equal(parseBioDailySummary('```text\n研究新发现。\n另一项进展。\n结果仍需验证。\n```'), '研究新发现。\n另一项进展。\n结果仍需验证。');
     assert.throws(() => parseBioDailySummary('只有一句。'), /three plain-text lines/);

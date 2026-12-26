@@ -92,6 +92,8 @@ test('first-stage writing owns the factual and duplicate-event checks', () => {
   assert.match(reminder, /入组不等于全部完成/);
   assert.match(reminder, /相关不能写成准确测出/);
   assert.match(reminder, /上传、界面、可视化、免费使用等功能不补/);
+  assert.match(reminder, /每个三级标题下的正文（含相关问题）.*逐字复制对应素材的 Url 字段/);
+  assert.match(reminder, /图片、裸网址和“见上文”不能代替来源/);
 });
 
 test('project activity timestamps are never presented as release dates in daily inputs', () => {

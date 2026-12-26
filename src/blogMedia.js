@@ -5,15 +5,41 @@ function url(value) {
     } catch { return null; }
 }
 
+function linkDestination(text, start) {
+    // [label](<URL>) has an explicit end. In [label](URL), parentheses
+    // inside a DOI or path must balance before the Markdown closing ')'.
+    const angled = text[start] === '<';
+    if (angled) start++;
+    let end = start, depth = 0;
+    for (; end < text.length && !/[\s<>]/.test(text[end]); end++) {
+        if (angled) continue;
+        if (text[end] === '(') depth++;
+        if (text[end] === ')') {
+            if (!depth) break;
+            depth--;
+        }
+    }
+    if (depth || (angled && text[end] !== '>')) return null;
+    if (!/^(?:\s+"[^"]*")?\)/.test(text.slice(angled ? end + 1 : end))) return null;
+    return url(text.slice(start, end));
+}
+
 function links(markdown) {
-    return [...String(markdown || '').matchAll(/(!?)\[([^\[\]\n]+)]\((https?:\/\/[^\s)]+)(?:\s+"[^"]*")?\)/g)]
-        .map(match => ({ image: match[1] === '!' || /^图片\s*[:：]/.test(match[2]), label: match[2].replace(/^图片\s*[:：]\s*/, '').trim(), url: url(match[3]) }))
-        .filter(link => link.url);
+    const text = String(markdown || '');
+    const result = [];
+    for (const match of text.matchAll(/(!?)\[([^\[\]\n]+)]\((?=<?https?:\/\/)/g)) {
+        const target = linkDestination(text, match.index + match[0].length);
+        if (!target) continue;
+        const image = match[1] === '!' || /^图片\s*[:：]/.test(match[2]);
+        result.push({ image, label: match[2].replace(/^图片\s*[:：]\s*/, '').trim(), url: target });
+    }
+    return result;
 }
 
 export function getReferencedSourceUrls(markdown) {
-    const text = String(markdown || '').replace(/!\[[^\]\n]*]\([^)]+\)/g, '');
-    return links(text).filter(link => !link.image).map(link => link.url);
+    // A linked figure has no text label. Removing only part of an image
+    // URL can turn a leftover ')' into a spurious source label.
+    return links(markdown).filter(link => !link.image).map(link => link.url);
 }
 
 function sections(markdown) {

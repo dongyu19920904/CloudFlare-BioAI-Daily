@@ -122,10 +122,13 @@ export function assembleBioDailyMarkdown(markdown, summary, env = {}) {
 export function assertBioDailyBodySources(markdown, sourceItems = []) {
     const allowed = new Set();
     for (const text of sourceItems) {
-        for (const match of String(text).matchAll(/https?:\/\/[^\s<>"']+/g)) {
-            const token = match[0].replace(/[)\]，。；]+$/g, '');
-            // Prose may end a URL with punctuation; retain the exact URL too.
-            for (const value of [token, token.replace(/[.,;:]+$/g, '')]) {
+        // The scheduled media hint is not a second article source.
+        const input = String(text).replace(/^\[图片: [^\r\n]+\]$/gm, '');
+        for (const [, field, raw] of input.matchAll(/(^[ \t]*(?:Url|URL):[ \t]*)?(https?:\/\/[^\s<>"']+)/gm)) {
+            // Scheduled and manual inputs have a dedicated Url line. Never
+            // shorten its path (e.g. a final parenthesis) into a second source.
+            const token = raw.replace(/[)\]，。；]+$/g, '');
+            for (const value of field ? [raw] : [token, token.replace(/[.,;:]+$/g, '')]) {
                 try { allowed.add(new URL(value).href); } catch { /* Ignore malformed input URLs. */ }
             }
         }
